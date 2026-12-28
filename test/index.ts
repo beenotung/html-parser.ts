@@ -1,4 +1,5 @@
 import './attribute'
+import './implicit-close'
 import { testAll } from './main'
 
 testAll([

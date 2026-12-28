@@ -701,6 +701,24 @@ export class Attributes extends Node {
   }
 }
 
+// start tags that implicitly close the given element (HTML optional end tag rules)
+function getImplicitlyClosingTags (tagName: string): string[] | undefined {
+  switch (tagName.toLowerCase()) {
+    case 'li':
+      return ['li'];
+    case 'dt':
+    case 'dd':
+      return ['dt', 'dd'];
+    case 'td':
+    case 'th':
+      return ['td', 'th', 'tr'];
+    case 'tr':
+      return ['tr'];
+    case 'option':
+      return ['option'];
+  }
+}
+
 function noBody (tagName: string) {
   switch (tagName.toLowerCase()) {
     case 'br':
@@ -1016,6 +1034,15 @@ export class HTMLElement extends Node {
           }
         } else {
           // open node
+          const closeTags = getImplicitlyClosingTags(node.tagName);
+          // skip command tags (comment / doctype)
+          if (closeTags && html[1] !== '!') {
+            const { data: nextTag } = parseTagName(html.substr(1));
+            if (closeTags.includes(nextTag.toLowerCase())) {
+              node.notClosed = true;
+              break;
+            }
+          }
           /* tslint:disable:no-use-before-declare */
           const { res, data } = parse(Document, html);
           /* tslint:enable:no-use-before-declare */
