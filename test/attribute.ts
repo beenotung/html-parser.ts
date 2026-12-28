@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs'
 import { HTMLElement, parseHtmlDocument } from '../src'
-import { test } from 'node:test'
+import { describe, it, test } from 'node:test'
 import * as assert from 'node:assert'
 
 test('escape attribute string', () => {
@@ -33,6 +33,39 @@ test('escape attribute string', () => {
     'a&b',
     'should not escape when not needed but got ' + JSON.stringify(title),
   )
+})
+
+describe('parse numeric html entities in attribute', () => {
+  function parseTitle (input: string): string | undefined {
+    let doc = parseHtmlDocument(/* html */ `<div title="${input}"></div>`)
+    let div = doc.childNodes[0] as HTMLElement
+    return div.attributes?.getValue('title')
+  }
+
+  it('parse mixed text with entities', () => {
+    assert.equal(parseTitle(`A &#39;x&#39; B &#65;C`), `A 'x' B AC`)
+  })
+  it('parse decimal entity', () => {
+    assert.equal(parseTitle(`&#39;`), `'`)
+  })
+  it('parse decimal entity with leading zero', () => {
+    assert.equal(parseTitle(`&#039;`), `'`)
+  })
+  it('parse hex entity', () => {
+    assert.equal(parseTitle(`&#x27;`), `'`)
+  })
+  it('parse hex entity with letters', () => {
+    assert.equal(parseTitle(`&#x3f;`), `?`)
+  })
+  it('parse uppercase X hex entity', () => {
+    assert.equal(parseTitle(`&#X27;`), `'`)
+  })
+  it('keep invalid numeric entity as literal', () => {
+    assert.equal(parseTitle(`&#39`), `&#39`)
+    assert.equal(parseTitle(`&#;`), `&#;`)
+    assert.equal(parseTitle(`&#x;`), `&#x;`)
+    assert.equal(parseTitle(`&#12g;`), `&#12g;`)
+  })
 })
 
 test('add attribute', () => {
