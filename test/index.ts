@@ -1,4 +1,5 @@
 import './attribute'
+import './hang'
 import './implicit-close'
 import { testAll } from './main'
 

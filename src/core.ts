@@ -771,6 +771,30 @@ function parseHTMLElementHead (html: string): ParseResult<HTMLElement> {
 }
 
 /**
+ * matches a closing tag at the start of html and returns its length (0 if no match)
+ * tolerates whitespace before `>` and is case-insensitive on the tag name
+ * */
+function matchCloseTag (html: string, closeTagHTML: string): number {
+  const prefix = closeTagHTML.substr(0, closeTagHTML.length - 1);
+  if (
+    html.length <= prefix.length ||
+    html.substr(0, prefix.length).toLowerCase() !== prefix.toLowerCase()
+  ) {
+    return 0;
+  }
+  for (let i = prefix.length; i < html.length; i++) {
+    const c = html[i];
+    if (c === '>') {
+      return i + 1;
+    }
+    if (c.trim().length > 0) {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+/**
  * start from end of body, must not be still inside open tag
  * */
 function parseHTMLElementTail (
@@ -779,11 +803,11 @@ function parseHTMLElementTail (
   closeTagHTML: string,
 ): ParseResult<void> {
   assert(html[0] === '<', 'expect tag close bracket');
-  // TODO support edge case of different cases of opening and closing (e.g. <p></P>)
-  if (html.startsWith(closeTagHTML)) {
+  const closeTagLength = matchCloseTag(html, closeTagHTML);
+  if (closeTagLength > 0) {
     // normal close
     node.notClosed = false;
-    html = html.substr(closeTagHTML.length);
+    html = html.substr(closeTagLength);
   } else {
     // auto repair close
     node.notClosed = true;
@@ -979,6 +1003,8 @@ export class HTMLElement extends Node {
       if (data instanceof HTMLElement) {
         if (data.extraClosing) {
           // TODO distinct auto closing and extra closing
+          // only consume its own tag head; do not swallow the rest of the document
+          return { res, data };
         }
       }
       node = data;
@@ -1001,10 +1027,11 @@ export class HTMLElement extends Node {
         if (html.startsWith('</')) {
           // close node
           const selfCloseTagHtml = `</${node.tagName}>`;
-          if (html.startsWith(selfCloseTagHtml)) {
+          const closeTagLength = matchCloseTag(html, selfCloseTagHtml);
+          if (closeTagLength > 0) {
             // normal close
             node.notClosed = false;
-            html = html.substr(selfCloseTagHtml.length);
+            html = html.substr(closeTagLength);
             break;
           } else {
             // auto repair close
