@@ -1020,7 +1020,7 @@ export class HTMLElement extends Node {
       return { res: html, data: node };
     }
     node.childNodes = [];
-    for (; html.length > 0; ) {
+    for (; html.length > 0;) {
       const c = html[0];
       if (c === '<') {
         // meet open/close tag
@@ -1514,7 +1514,7 @@ function parseScriptBody (
         // detect regex
         {
           let nextSlash = i + 1;
-          for (; nextSlash < html.length; ) {
+          for (; nextSlash < html.length;) {
             if (html[nextSlash] === '/') {
               break;
             }
@@ -1676,7 +1676,7 @@ export function parseHtmlDocument (html: string, skipTrim = false): Document {
     html = html.trimLeft();
   }
   const root = new Document();
-  for (; html.length > 0; ) {
+  for (; html.length > 0;) {
     const c = html[0];
     const p = (context: NodeConstructor<any>) => {
       const { res, data } = parse(context, html);
