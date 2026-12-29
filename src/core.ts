@@ -156,21 +156,11 @@ export class Text extends Node {
   }
 
   static parse (html: string): ParseResult<Text> {
-    let acc = '';
-    const { res } = forChar(html, (c) => {
-      switch (c) {
-        case '<':
-          return 'stop';
-        default:
-          acc += c;
-      }
-    });
+    const end = html.indexOf('<');
+    const stop = end === -1 ? html.length : end;
     const node = new Text();
-    node.outerHTML = acc;
-    return {
-      res,
-      data: node,
-    };
+    node.outerHTML = html.slice(0, stop);
+    return { res: html.slice(stop), data: node };
   }
 }
 
@@ -1293,47 +1283,20 @@ export class Comment extends Command {
     assert(html[1] === '!', `expect open comment prefix ${s('!')}`);
     assert(html[2] === '-', `expect open comment prefix ${s('-')}`);
     assert(html[3] === '-', `expect open comment prefix ${s('-')}`);
-    html = html.substr(4);
-    let acc = '';
-    const { res } = forChar(html, (c, i, html) => {
-      switch (c) {
-        case '-':
-          // if (html.startsWith('-->', i)) {
-          if (html[i + 1] === '-' && html[i + 2] === '>') {
-            return 'stop';
-          }
-          acc += c;
-          break;
-        default:
-          acc += c;
-      }
-    });
-    html = res;
-    assert(html[0] === '-', `expect close comment suffix ${s('-')}`);
-    assert(html[1] === '-', `expect close comment suffix ${s('-')}`);
-    assert(html[2] === '>', `expect close comment suffix ${s('>')}`);
-    html = html.substr(3);
+    const end = html.indexOf('-->', 4);
+    assert(end !== -1, `expect close comment suffix ${s('-->')}`);
     const comment = new Comment();
-    comment.content = acc;
-    return { res: html, data: comment };
+    comment.content = html.slice(4, end);
+    return { res: html.slice(end + 3), data: comment };
   }
 }
 
 function parseStyleComment (html: string): ParseResult<string> {
   assert(html[0] === '/', `expect start style comment prefix ${s('/')}`);
   assert(html[1] === '*', `expect start style comment prefix ${s('*')}`);
-  html = html.substr(2);
-  let acc = '';
-  const { res } = forChar(html, (c, i, html) => {
-    if (c === '*' && html[i + 1] === '/') {
-      return 'stop';
-    }
-    acc += c;
-  });
-  html = res;
-  assert(html[0] === '*', `expect start style comment suffix ${s('*')}`);
-  assert(html[1] === '/', `expect start style comment suffix ${s('/')}`);
-  return { res: html.substr(2), data: acc };
+  const end = html.indexOf('*/', 2);
+  assert(end !== -1, `expect start style comment suffix ${s('*/')}`);
+  return { res: html.slice(end + 2), data: html.slice(2, end) };
 }
 
 function parseStyleBody (
