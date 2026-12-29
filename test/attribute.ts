@@ -60,6 +60,10 @@ describe('parse numeric html entities in attribute', () => {
   it('parse uppercase X hex entity', () => {
     assert.equal(parseTitle(`&#X27;`), `'`)
   })
+  it('map c1 control numeric reference to windows-1252', () => {
+    assert.equal(parseTitle(`&#128;`), `€`)
+    assert.equal(parseTitle(`&#x80;`), `€`)
+  })
   it('parse numeric entity without trailing semicolon', () => {
     assert.equal(parseTitle(`&#39`), `'`)
     assert.equal(parseTitle(`&#65`), `A`)

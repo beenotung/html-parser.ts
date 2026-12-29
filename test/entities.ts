@@ -50,4 +50,8 @@ describe('decode html entities in text content', () => {
     let doc = parseHtmlDocument(`&#; &#x;`)
     assert.equal(doc.textContent, `&#; &#x;`)
   })
+  it('map c1 control numeric references to windows-1252', () => {
+    let doc = parseHtmlDocument(`&#128; &#x80; &#130; &#159; &#129;`)
+    assert.equal(doc.textContent, `€ € ‚ Ÿ \u0081`)
+  })
 })
