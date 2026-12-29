@@ -104,3 +104,84 @@ test('implicitly close td and tr', () => {
     config.autoRepair = false
   }
 })
+
+test('implicitly close p', () => {
+  let input = `<p>one<p>two<div>three</div>`
+  let doc = parseHtmlDocument(input)
+  assert.equal(doc.outerHTML, input)
+
+  let elements = doc.childNodes!.filter(
+    (node): node is HTMLElement => node instanceof HTMLElement,
+  )
+  assert.equal(elements.length, 3)
+  assert.equal(elements[0].tagName, 'p')
+  assert.equal(elements[0].textContent, 'one')
+  assert.equal(elements[1].tagName, 'p')
+  assert.equal(elements[1].textContent, 'two')
+  assert.equal(elements[2].tagName, 'div')
+  assert.equal(elements[2].textContent, 'three')
+
+  config.autoRepair = true
+  try {
+    assert.equal(doc.outerHTML, `<p>one</p><p>two</p><div>three</div>`)
+  } finally {
+    config.autoRepair = false
+  }
+})
+
+test('implicitly close table sections', () => {
+  let input = `<table><thead><tr><th>x<tbody><tr><td>y<tfoot><tr><td>z</table>`
+  let doc = parseHtmlDocument(input)
+  assert.equal(doc.outerHTML, input)
+
+  let table = getElementByTagName(doc, 'table')!
+  let sections = table.childNodes!.filter(
+    (node): node is HTMLElement => node instanceof HTMLElement,
+  )
+  assert.equal(sections.length, 3)
+  assert.equal(sections[0].tagName, 'thead')
+  assert.equal(sections[1].tagName, 'tbody')
+  assert.equal(sections[2].tagName, 'tfoot')
+
+  config.autoRepair = true
+  try {
+    assert.equal(
+      doc.outerHTML,
+      `<table><thead><tr><th>x</th></tr></thead><tbody><tr><td>y</td></tr></tbody><tfoot><tr><td>z</td></tr></tfoot></table>`,
+    )
+  } finally {
+    config.autoRepair = false
+  }
+})
+
+test('implicitly close option and optgroup', () => {
+  let input = `<select><optgroup><option>a<option>b<optgroup><option>c</select>`
+  let doc = parseHtmlDocument(input)
+  assert.equal(doc.outerHTML, input)
+
+  config.autoRepair = true
+  try {
+    assert.equal(
+      doc.outerHTML,
+      `<select><optgroup><option>a</option><option>b</option></optgroup><optgroup><option>c</option></optgroup></select>`,
+    )
+  } finally {
+    config.autoRepair = false
+  }
+})
+
+test('implicitly close rt and rp', () => {
+  let input = `<ruby>base<rp>(<rt>text<rp>)</ruby>`
+  let doc = parseHtmlDocument(input)
+  assert.equal(doc.outerHTML, input)
+
+  config.autoRepair = true
+  try {
+    assert.equal(
+      doc.outerHTML,
+      `<ruby>base<rp>(</rp><rt>text</rt><rp>)</rp></ruby>`,
+    )
+  } finally {
+    config.autoRepair = false
+  }
+})

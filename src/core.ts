@@ -701,6 +701,41 @@ export class Attributes extends Node {
   }
 }
 
+// block elements that implicitly close an open <p> element
+const blockTags = [
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'details',
+  'div',
+  'dl',
+  'fieldset',
+  'figcaption',
+  'figure',
+  'footer',
+  'form',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hgroup',
+  'hr',
+  'main',
+  'menu',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'search',
+  'section',
+  'table',
+  'ul',
+];
+
 // start tags that implicitly close the given element (HTML optional end tag rules)
 function getImplicitlyClosingTags (tagName: string): string[] | undefined {
   switch (tagName.toLowerCase()) {
@@ -711,11 +746,25 @@ function getImplicitlyClosingTags (tagName: string): string[] | undefined {
       return ['dt', 'dd'];
     case 'td':
     case 'th':
-      return ['td', 'th', 'tr'];
+      return ['td', 'th', 'tr', 'thead', 'tbody', 'tfoot'];
     case 'tr':
-      return ['tr'];
+      return ['tr', 'thead', 'tbody', 'tfoot'];
+    case 'thead':
+      return ['tbody', 'tfoot'];
+    case 'tbody':
+      return ['tbody', 'tfoot'];
+    case 'caption':
+    case 'colgroup':
+      return ['caption', 'colgroup', 'thead', 'tbody', 'tfoot', 'tr'];
     case 'option':
-      return ['option'];
+      return ['option', 'optgroup'];
+    case 'optgroup':
+      return ['optgroup'];
+    case 'rt':
+    case 'rp':
+      return ['rt', 'rp'];
+    case 'p':
+      return blockTags;
   }
 }
 

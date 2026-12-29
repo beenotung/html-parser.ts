@@ -134,7 +134,7 @@ Auto recover from extra string quote in attr*: e.g. `<li class=" my-class"">`
 ### Auto close elements
 
 #### Optional end tags
-`li`, `dt`, `dd`, `td`, `th`, `tr` and `option` are implicitly closed when the next start tag begins a sibling.
+`li`, `dt`, `dd`, `td`, `th`, `tr`, `p`, `option`, `optgroup`, `thead`, `tbody`, `caption`, `colgroup`, `rt` and `rp` are implicitly closed when the next start tag begins a sibling.
 
 For example, this input:
 
@@ -152,6 +152,13 @@ is parsed as two sibling `li` elements, the same as:
   <li>one</li>
   <li>two</li>
 </ul>
+```
+
+Another example, `<p>one<p>two` is parsed as two sibling `p` elements:
+
+```html
+<p>one</p>
+<p>two</p>
 ```
 
 #### Unexpected closing tag
