@@ -776,6 +776,12 @@ function noBody (tagName: string) {
     case 'img':
     case 'link':
     case 'base':
+    case 'hr':
+    case 'area':
+    case 'col':
+    case 'track':
+    case 'wbr':
+    case 'source':
     // inside object
     case 'param':
     case 'embed':

@@ -1,6 +1,7 @@
 import './attribute'
 import './hang'
 import './implicit-close'
+import './void-elements'
 import { testAll } from './main'
 
 testAll([
