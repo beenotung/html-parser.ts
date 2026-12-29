@@ -1693,7 +1693,7 @@ export class Document extends Node {
   static parse (html: string): ParseResult<Node> {
     if (html[0] === '<') {
       if (html[1] === '!') {
-        if (html[2] === '-' && html[2] === '-') {
+        if (html[2] === '-' && html[3] === '-') {
           return parse(Comment, html);
         }
         // not '<!--'

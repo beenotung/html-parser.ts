@@ -1,6 +1,7 @@
 import './attribute'
 import './hang'
 import './implicit-close'
+import './comment'
 import './void-elements'
 import './self-closing'
 import { testAll } from './main'
