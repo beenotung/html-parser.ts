@@ -8,9 +8,9 @@ export let config = {
 // config.debug = true;
 // config.autoRepair = true;
 
-interface ParseResult<T> {
-  res: string;
-  data: T;
+export interface Cursor {
+  html: string;
+  i: number;
 }
 
 export abstract class Node {
@@ -39,7 +39,7 @@ export interface NodeConstructor<T extends Node> {
 
   new (): T;
 
-  parse (html: string): ParseResult<T>;
+  parse (cursor: Cursor): T;
 }
 
 // @ts-expect-error
@@ -94,36 +94,6 @@ export function trimText (s: string): string {
   return t;
 }
 
-type ForCharResult = 'stop' | 'skip' | { res: string; stop?: boolean };
-
-function forChar (
-  html: string,
-  f: (c: string, i: number, html: string) => ForCharResult | undefined,
-): { res: string } {
-  let i: number;
-  main: for (i = 0; i < html.length; i++) {
-    const c = html[i];
-    const res = f(c, i, html);
-    switch (res) {
-      case 'stop':
-        break main;
-      case 'skip':
-        i++;
-        break;
-      default: {
-        if (res && res.res) {
-          html = res.res;
-          i = -1;
-          if (res.stop) {
-            break main;
-          }
-        }
-      }
-    }
-  }
-  return { res: html.substr(i) };
-}
-
 function assert (b: boolean, error) {
   if (!b) {
     if (typeof error === 'string') {
@@ -155,44 +125,46 @@ export class Text extends Node {
     return this.outerHTML;
   }
 
-  static parse (html: string): ParseResult<Text> {
-    const end = html.indexOf('<');
+  static parse (cursor: Cursor): Text {
+    const html = cursor.html;
+    const end = html.indexOf('<', cursor.i);
     const stop = end === -1 ? html.length : end;
     const node = new Text();
-    node.outerHTML = html.slice(0, stop);
-    return { res: html.slice(stop), data: node };
+    node.outerHTML = html.slice(cursor.i, stop);
+    cursor.i = stop;
+    return node;
   }
 }
 
-function parseTagName (html: string): ParseResult<string> {
-  if (html[0] === '!') {
+function parseTagName (cursor: Cursor): string {
+  const html = cursor.html;
+  if (html[cursor.i] === '!') {
     throw new Error('expect non-command opening');
   }
-  if (html[0] === '/') {
-    console.error('html:', html.substr(0, 20));
+  if (html[cursor.i] === '/') {
+    console.error('html:', html.substr(cursor.i, 20));
     throw new Error('expect non-closing-tag');
   }
-  let name = '';
-  const { res } = forChar(html, (c) => {
-    switch (c) {
+  const start = cursor.i;
+  for (; cursor.i < html.length; cursor.i++) {
+    switch (html[cursor.i]) {
       case '>':
       case '/':
       case ' ':
       case '\t':
       case '\r':
       case '\n':
-        return 'stop';
-      default:
-        name += c;
+        return html.slice(start, cursor.i);
     }
-  });
-  return { res, data: name };
+  }
+  return html.slice(start, cursor.i);
 }
 
-function parseAttrName (html: string): ParseResult<string> {
-  let name = '';
-  const { res } = forChar(html, (c) => {
-    switch (c) {
+function parseAttrName (cursor: Cursor): string {
+  const html = cursor.html;
+  const start = cursor.i;
+  for (; cursor.i < html.length; cursor.i++) {
+    switch (html[cursor.i]) {
       case '=':
       case ' ':
       case '\t':
@@ -200,40 +172,42 @@ function parseAttrName (html: string): ParseResult<string> {
       case '\n':
       case '/':
       case '>':
-        return 'stop';
-      default:
-        name += c;
+        return html.slice(start, cursor.i);
     }
-  });
-  return { res, data: name };
+  }
+  return html.slice(start, cursor.i);
 }
 
 function s (json): string {
   return JSON.stringify(json, null, 2);
 }
 
-function parseString (html: string, deliminator: string): ParseResult<string> {
-  {
-    const head = html[0];
-    assert(
-      head === deliminator,
-      `expect string quote ${s(deliminator)}, got ${s(head)}`,
-    );
-  }
+function parseString (cursor: Cursor, deliminator: string): string {
+  const html = cursor.html;
+  const start = cursor.i;
+  const head = html[start];
+  assert(
+    head === deliminator,
+    `expect string quote ${s(deliminator)}, got ${s(head)}`,
+  );
   let acc = deliminator;
-  const { res } = forChar(html.substr(1), (c, i, html) => {
-    switch (c) {
-      case deliminator:
-        acc += c;
-        return 'stop';
-      case '\\':
-        acc += '\\' + html[i + 1];
-        return 'skip';
-      default:
-        acc += c;
+  let segmentStart = start + 1;
+  for (let i = start + 1; i < html.length; i++) {
+    const c = html[i];
+    if (c === deliminator) {
+      acc += html.slice(segmentStart, i) + c;
+      cursor.i = i + 1;
+      return acc;
     }
-  });
-  return { res: res.substr(1), data: acc };
+    if (c === '\\') {
+      acc += html.slice(segmentStart, i) + '\\' + html[i + 1];
+      i++;
+      segmentStart = i + 1;
+    }
+  }
+  acc += html.slice(segmentStart, html.length);
+  cursor.i = html.length;
+  return acc;
 }
 
 // reference: https://www.w3.org/wiki/Common_HTML_entities_used_for_typography
@@ -364,22 +338,23 @@ function parseHexEntity (
   }
 }
 
-function parseHTMLString (
-  html: string,
-  deliminator: string,
-): ParseResult<string> {
-  const head = html[0];
+function parseHTMLString (cursor: Cursor, deliminator: string): string {
+  const html = cursor.html;
+  const start = cursor.i;
+  const head = html[start];
   assert(
     head === deliminator,
     `expect string quote ${s(deliminator)}, got ${s(head)}`,
   );
   let acc = '';
-  char_loop: for (let i = 1; i < html.length; i++) {
+  let segmentStart = start + 1;
+  char_loop: for (let i = start + 1; i < html.length; i++) {
     const char = html[i];
     if (char === '&') {
       if (html.startsWith('&amp;', i)) {
-        acc += '&';
+        acc += html.slice(segmentStart, i) + '&';
         i += '&amp;'.length - 1;
+        segmentStart = i + 1;
         continue char_loop;
       }
       if (html[i + 1] === '#') {
@@ -389,23 +364,26 @@ function parseHTMLString (
           ? parseHexEntity(html, i + 3)
           : parseDecimalEntity(html, i + 2);
         if (entity) {
-          acc += entity.char;
+          acc += html.slice(segmentStart, i) + entity.char;
           i = entity.end - 1;
+          segmentStart = i + 1;
           continue char_loop;
         }
       }
       for (const escapeChar of htmlEscapeChars) {
         if (html.startsWith(escapeChar.alphanumeric, i)) {
-          acc += escapeChar.literal;
+          acc += html.slice(segmentStart, i) + escapeChar.literal;
           i += escapeChar.alphanumeric.length - 1;
+          segmentStart = i + 1;
           continue char_loop;
         }
       }
     }
     if (char === deliminator) {
-      return { res: html.substring(i + 1), data: acc };
+      acc += html.slice(segmentStart, i);
+      cursor.i = i + 1;
+      return acc;
     }
-    acc += char;
   }
   throw new Error(
     'missing terminating string deliminator ' + JSON.stringify(deliminator),
@@ -426,80 +404,101 @@ function escapeHTMLString (text: string, deliminator: string): string {
   return text;
 }
 
-function parseAttrWhitespace (html: string): ParseResult<string> {
-  const c = html[0];
+function parseAttrWhitespace (cursor: Cursor): string {
+  const html = cursor.html;
+  const c = html[cursor.i];
+  switch (c) {
+    case ' ':
+    case '\t':
+    case '\r':
+    case '\n': {
+      const start = cursor.i;
+      for (; cursor.i < html.length; cursor.i++) {
+        switch (html[cursor.i]) {
+          case ' ':
+          case '\t':
+          case '\r':
+          case '\n':
+            break;
+          default:
+            return html.slice(start, cursor.i);
+        }
+      }
+      return html.slice(start, cursor.i);
+    }
+    default:
+      return '';
+  }
+}
+
+function toLowerAsciiCode (c: number): number {
+  return c >= 65 && c <= 90 ? c + 32 : c;
+}
+
+function isWhitespace (c: string): boolean {
   switch (c) {
     case ' ':
     case '\t':
     case '\r':
     case '\n':
-      let acc = c;
-      const { res } = forChar(html.substr(1), (c, i, html) => {
-        switch (c) {
-          case ' ':
-          case '\t':
-          case '\r':
-          case '\n':
-            acc += c;
-            break;
-          default:
-            return 'stop';
-        }
-      });
-      return { res, data: acc };
+      return true;
     default:
-      return { res: html, data: '' };
+      return false;
   }
 }
 
-function parseAttrValueUnquoted (html: string): ParseResult<string> {
-  let value = '';
-  const { res } = forChar(html, (c) => {
-    switch (c) {
+function parseAttrValueUnquoted (cursor: Cursor): string {
+  const html = cursor.html;
+  const start = cursor.i;
+  for (; cursor.i < html.length; cursor.i++) {
+    switch (html[cursor.i]) {
       case '>':
       case ' ':
       case '\t':
       case '\r':
       case '\n':
-        return 'stop';
-      default:
-        value += c;
+        return html.slice(start, cursor.i);
     }
-  });
-  return { res, data: value };
+  }
+  return html.slice(start, cursor.i);
 }
 
-function parseAttrValue (
-  html: string,
-): ParseResult<{ value: string; deliminator: string }> {
-  const c = html[0];
+function parseAttrValue (cursor: Cursor): {
+  value: string;
+  deliminator: string;
+} {
+  const html = cursor.html;
+  const c = html[cursor.i];
   switch (c) {
     case '"':
     case "'": {
-      const { res, data } = parseHTMLString(html, c);
-      return { res, data: { value: data, deliminator: c } };
+      const value = parseHTMLString(cursor, c);
+      return { value, deliminator: c };
     }
     case '/': {
-      let acc = c;
-      const { res } = forChar(html.substr(1), (c, i, html) => {
-        if (c.trim().length === 0) {
-          return 'stop';
+      const start = cursor.i;
+      let end = start + 1;
+      for (let i = start + 1; i < html.length; i++) {
+        const nextChar = html[i];
+        if (isWhitespace(nextChar)) {
+          break;
         }
-        if (c === '>') {
-          return 'stop';
+        if (nextChar === '>') {
+          break;
         }
-        if (c === '/' && html[i + 1] === '>') {
-          acc += c;
-          // return { res: html.substr(i + 1) ,stop:true}
-          return 'stop';
+        if (nextChar === '/' && html[i + 1] === '>') {
+          end = i + 1;
+          cursor.i = i;
+          return { value: html.slice(start, end), deliminator: '' };
         }
-        acc += c;
-      });
-      return { res, data: { value: acc, deliminator: '' } };
+        end = i + 1;
+      }
+      cursor.i = end;
+      return { value: html.slice(start, end), deliminator: '' };
     }
     default: {
-      const { res, data } = parseAttrValueUnquoted(html);
-      return { res, data: { value: data, deliminator: '' } };
+      const value = parseAttrValueUnquoted(cursor);
+      return { value, deliminator: '' };
     }
   }
 }
@@ -619,93 +618,78 @@ export class Attributes extends Node {
     this.attrs.push({ name, value, deliminator });
   }
 
-  static parse (html: string): ParseResult<Attributes> {
+  static parse (cursor: Cursor): Attributes {
     const attributes = new Attributes();
-    const { res } = forChar(html, (c, i, html) => {
+    const html = cursor.html;
+    while (cursor.i < html.length) {
+      const c = html[cursor.i];
       switch (c) {
         case ' ':
         case '\t':
         case '\r':
         case '\n':
           attributes.attrs.push(c);
-          break;
+          cursor.i++;
+          continue;
         case '/':
         case '>':
-          return 'stop';
+          return attributes;
         default: {
           let attr: Attr;
-          // TODO remove this extra bracket level
-          {
-            html = html.substr(i);
-            switch (html[0]) {
-              case '"':
-              case "'": {
-                const { res, data } = parseString(html, html[0]);
-                attr = {
-                  name: data,
-                };
-                // check extra string quote
-                if (res[0] === html[0]) {
-                  // extra string quote, e.g.:
-                  // <li class=" visible-country-us"">
-                  html = res.substr(1);
-                } else {
-                  html = res;
-                }
-                break;
+          switch (c) {
+            case '"':
+            case "'": {
+              const data = parseString(cursor, c);
+              attr = {
+                name: data,
+              };
+              // check extra string quote
+              if (html[cursor.i] === c) {
+                // extra string quote, e.g.:
+                // <li class=" visible-country-us"">
+                cursor.i++;
               }
-              default: {
-                const { res, data } = parseAttrName(html);
-                attr = {
-                  name: data,
-                };
-                html = res;
-              }
+              break;
+            }
+            default: {
+              attr = {
+                name: parseAttrName(cursor),
+              };
             }
           }
           attributes.attrs.push(attr);
-          if (html[0] !== '=') {
-            const whitespace = parseAttrWhitespace(html);
-            if (whitespace.data) {
-              attr.extraAfterName = whitespace.data;
-              html = whitespace.res;
+          if (html[cursor.i] !== '=') {
+            const whitespace = parseAttrWhitespace(cursor);
+            if (whitespace) {
+              attr.extraAfterName = whitespace;
             }
           }
-          if (html[0] === '=') {
-            html = html.substr(1);
-            const whitespace = parseAttrWhitespace(html);
-            if (whitespace.data) {
-              attr.extraBeforeValue = whitespace.data;
-              html = whitespace.res;
+          if (html[cursor.i] === '=') {
+            cursor.i++;
+            const whitespace = parseAttrWhitespace(cursor);
+            if (whitespace) {
+              attr.extraBeforeValue = whitespace;
             }
-            const {
-              res,
-              data: { value, deliminator },
-            } = parseAttrValue(html);
+            const { value, deliminator } = parseAttrValue(cursor);
             attr.value = value;
             attr.deliminator = deliminator;
             // check extra string quote
-            switch (html[0]) {
+            switch (deliminator) {
               case '"':
               case "'":
-                if (res[0] === html[0]) {
+                if (html[cursor.i] === deliminator) {
                   // extra string quote, e.g.:
                   // <li class=" visible-country-us"">
-                  attributes.attrs.push(res[0]);
-                  html = res.substr(1);
-                } else {
-                  html = res;
+                  attributes.attrs.push(deliminator);
+                  cursor.i++;
                 }
                 break;
-              default:
-                html = res;
             }
           }
-          return { res: html };
         }
       }
-    });
-    return { res, data: attributes };
+    }
+    return attributes;
   }
 }
 
@@ -746,7 +730,7 @@ const blockTags = [
 
 // start tags that implicitly close the given element (HTML optional end tag rules)
 function getImplicitlyClosingTags (tagName: string): string[] | undefined {
-  switch (tagName.toLowerCase()) {
+  switch (tagName) {
     case 'li':
       return ['li'];
     case 'dt':
@@ -777,7 +761,7 @@ function getImplicitlyClosingTags (tagName: string): string[] | undefined {
 }
 
 function noBody (tagName: string) {
-  switch (tagName.toLowerCase()) {
+  switch (tagName) {
     case 'br':
     case 'input':
     case 'meta':
@@ -802,56 +786,66 @@ function noBody (tagName: string) {
 /**
  * parse until the body of the element (not recursively)
  * */
-function parseHTMLElementHead (html: string): ParseResult<HTMLElement> {
-  assert(html[0] === '<', 'expect tag open bracket');
-  html = html.substr(1);
+function parseHTMLElementHead (cursor: Cursor): HTMLElement {
+  const html = cursor.html;
+  assert(html[cursor.i] === '<', 'expect tag open bracket');
+  cursor.i++;
   /* tslint:disable:no-use-before-declare */
   const node = new HTMLElement();
   /* tslint:enable:no-use-before-declare */
-  {
-    if (html[0] === '/') {
-      // extra closing tag, invalid html
-      node.extraClosing = true;
-      html = html.substr(1);
-    }
-    const { res, data } = parseTagName(html);
-    node.tagName = data;
-    html = res;
+  if (html[cursor.i] === '/') {
+    // extra closing tag, invalid html
+    node.extraClosing = true;
+    cursor.i++;
   }
-  {
-    const { res, data } = Attributes.parse(html);
-    node.attributes = data;
-    html = res;
-  }
-  if (html.startsWith('/>')) {
+  node.tagName = parseTagName(cursor);
+  node.attributes = Attributes.parse(cursor);
+  if (html.startsWith('/>', cursor.i)) {
     node.noBody = true;
-    html = html.substr(2);
-    return { res: html, data: node };
+    cursor.i += 2;
+    return node;
   }
   // html starts with '>'
-  html = html.substr(1);
-  return { res: html, data: node };
+  cursor.i++;
+  return node;
 }
 
 /**
  * matches a closing tag at the start of html and returns its length (0 if no match)
  * tolerates whitespace before `>` and is case-insensitive on the tag name
  * */
-function matchCloseTag (html: string, closeTagHTML: string): number {
-  const prefix = closeTagHTML.substr(0, closeTagHTML.length - 1);
-  if (
-    html.length <= prefix.length ||
-    html.substr(0, prefix.length).toLowerCase() !== prefix.toLowerCase()
-  ) {
+function matchCloseTag (cursor: Cursor, tagName: string): number {
+  const html = cursor.html;
+  const start = cursor.i;
+  if (html.length - start <= tagName.length + 2) {
     return 0;
   }
-  for (let i = prefix.length; i < html.length; i++) {
+  if (!html.startsWith('</', start)) {
+    return 0;
+  }
+  // compare the tag name case-insensitively (ASCII)
+  for (let i = 0; i < tagName.length; i++) {
+    if (
+      toLowerAsciiCode(html.charCodeAt(start + 2 + i)) !==
+      toLowerAsciiCode(tagName.charCodeAt(i))
+    ) {
+      return 0;
+    }
+  }
+  // expect optional whitespace then '>'
+  for (let i = start + 2 + tagName.length; i < html.length; i++) {
     const c = html[i];
     if (c === '>') {
-      return i + 1;
+      return i + 1 - start;
     }
-    if (c.trim().length > 0) {
-      return 0;
+    switch (c) {
+      case ' ':
+      case '\t':
+      case '\r':
+      case '\n':
+        break;
+      default:
+        return 0;
     }
   }
   return 0;
@@ -861,16 +855,17 @@ function matchCloseTag (html: string, closeTagHTML: string): number {
  * start from end of body, must not be still inside open tag
  * */
 function parseHTMLElementTail (
-  html: string,
+  cursor: Cursor,
   node: HTMLElement,
-  closeTagHTML: string,
-): ParseResult<void> {
-  assert(html[0] === '<', 'expect tag close bracket');
-  const closeTagLength = matchCloseTag(html, closeTagHTML);
+  tagName: string,
+): void {
+  const html = cursor.html;
+  assert(html[cursor.i] === '<', 'expect tag close bracket');
+  const closeTagLength = matchCloseTag(cursor, tagName);
   if (closeTagLength > 0) {
     // normal close
     node.notClosed = false;
-    html = html.substr(closeTagLength);
+    cursor.i += closeTagLength;
   } else {
     // auto repair close
     node.notClosed = true;
@@ -878,7 +873,6 @@ function parseHTMLElementTail (
       console.log('auto repair:', node);
     }
   }
-  return { res: html, data: void 0 };
 }
 
 export function isTagName (node: Node, tagName: string): boolean {
@@ -945,7 +939,10 @@ export class HTMLElement extends Node {
     }
     html += '>';
     (this.childNodes || []).forEach((node) => (html += node.outerHTML));
-    if (!noBody(this.tagName) && (config.autoRepair || !this.notClosed)) {
+    if (
+      !noBody(this.tagName.toLowerCase()) &&
+      (config.autoRepair || !this.notClosed)
+    ) {
       html += `</${this.tagName}>`;
     }
     return html;
@@ -969,7 +966,10 @@ export class HTMLElement extends Node {
     if (this.childNodes) {
       this.childNodes.forEach((node) => (html += node.minifiedOuterHTML));
     }
-    if (!noBody(this.tagName) && (config.autoRepair || !this.notClosed)) {
+    if (
+      !noBody(this.tagName.toLowerCase()) &&
+      (config.autoRepair || !this.notClosed)
+    ) {
       html += `</${this.tagName}>`;
     }
     return html;
@@ -1058,43 +1058,37 @@ export class HTMLElement extends Node {
     this.setAttribute('class', value, deliminator);
   }
 
-  static parse (html: string /* TODO ,parent:Node*/): ParseResult<Node> {
-    // const originalHtml = html;
-    let node: HTMLElement;
-    {
-      const { res, data } = parseHTMLElementHead(html);
-      if (data instanceof HTMLElement) {
-        if (data.extraClosing) {
-          // TODO distinct auto closing and extra closing
-          // only consume its own tag head; do not swallow the rest of the document
-          return { res, data };
-        }
-      }
-      node = data;
-      html = res;
+  static parse (cursor: Cursor /* TODO ,parent:Node*/): Node {
+    const html = cursor.html;
+    const node = parseHTMLElementHead(cursor);
+    if (node.extraClosing) {
+      // TODO distinct auto closing and extra closing
+      // only consume its own tag head; do not swallow the rest of the document
+      return node;
     }
-    if (node.tagName.toLowerCase() === 'style') {
-      return continueParseStyleFromHTMLElement(html, node);
+    const tagName = node.tagName.toLowerCase();
+    if (tagName === 'style') {
+      return continueParseStyleFromHTMLElement(cursor, node);
     }
-    if (node.tagName.toLowerCase() === 'script') {
-      return continueParseScriptFromHTMLElement(html, node);
+    if (tagName === 'script') {
+      return continueParseScriptFromHTMLElement(cursor, node);
     }
-    if (node.noBody || noBody(node.tagName)) {
-      return { res: html, data: node };
+    if (node.noBody || noBody(tagName)) {
+      return node;
     }
     node.childNodes = [];
-    const selfCloseTagHtml = `</${node.tagName}>`;
-    for (; html.length > 0;) {
-      const c = html[0];
+    const closeTagHTML = `</${node.tagName}>`;
+    for (; cursor.i < html.length;) {
+      const c = html[cursor.i];
       if (c === '<') {
         // meet open/close tag
-        if (html.startsWith('</')) {
+        if (html.startsWith('</', cursor.i)) {
           // close node
-          const closeTagLength = matchCloseTag(html, selfCloseTagHtml);
+          const closeTagLength = matchCloseTag(cursor, node.tagName);
           if (closeTagLength > 0) {
             // normal close
             node.notClosed = false;
-            html = html.substr(closeTagLength);
+            cursor.i += closeTagLength;
             break;
           } else {
             // auto repair close
@@ -1103,18 +1097,22 @@ export class HTMLElement extends Node {
                 /* tslint:disable:no-use-before-declare */
                 level: parseLevel,
                 /* tslint:enable:no-use-before-declare */
-                expect: selfCloseTagHtml,
-                html: html.substr(0, 10).replace(/>.*/g, '>').split('\n')[0],
+                expect: closeTagHTML,
+                html: html
+                  .substr(cursor.i, 10)
+                  .replace(/>.*/g, '>')
+                  .split('\n')[0],
               });
             }
-            const { res, data } = HTMLElement.parse(html);
+            const saved = cursor.i;
+            const data = HTMLElement.parse(cursor);
             if (data instanceof HTMLElement) {
-              if (noBody(data.tagName)) {
+              if (noBody(data.tagName.toLowerCase())) {
                 node.childNodes.push(data);
-                html = res;
                 continue;
               }
             }
+            cursor.i = saved;
             node.notClosed = true;
             if (config.debug) {
               console.log('auto repair:', node);
@@ -1124,26 +1122,27 @@ export class HTMLElement extends Node {
           }
         } else {
           // open node
-          const closeTags = getImplicitlyClosingTags(node.tagName);
+          const closeTags = getImplicitlyClosingTags(tagName);
           // skip command tags (comment / doctype)
-          if (closeTags && html[1] !== '!') {
-            const { data: nextTag } = parseTagName(html.substr(1));
+          if (closeTags && html[cursor.i + 1] !== '!') {
+            const saved = cursor.i;
+            cursor.i++;
+            const nextTag = parseTagName(cursor);
+            cursor.i = saved;
             if (closeTags.includes(nextTag.toLowerCase())) {
               node.notClosed = true;
               break;
             }
           }
           /* tslint:disable:no-use-before-declare */
-          const { res, data } = parse(Document, html);
+          const data = parse(Document, cursor);
           /* tslint:enable:no-use-before-declare */
           node.childNodes.push(data);
-          html = res;
         }
       } else {
         // meet body content
-        const { res, data } = parse(Text, html);
+        const data = parse(Text, cursor);
         node.childNodes.push(data);
-        html = res;
       }
     }
     for (const child of node.childNodes) {
@@ -1151,7 +1150,7 @@ export class HTMLElement extends Node {
         child.parentElement = node;
       }
     }
-    return { res: html, data: node };
+    return node;
   }
 }
 
@@ -1238,24 +1237,17 @@ export class Command extends HTMLElement {
     return html;
   }
 
-  static parse (html: string): ParseResult<HTMLElement> {
-    assert(html[0] === '<', `expect open command tag ${s('<')}`);
-    assert(html[1] === '!', `expect open command prefix ${s('<!')}`);
-    html = html.substr(2);
+  static parse (cursor: Cursor): HTMLElement {
+    const html = cursor.html;
+    assert(html[cursor.i] === '<', `expect open command tag ${s('<')}`);
+    assert(html[cursor.i + 1] === '!', `expect open command prefix ${s('<!')}`);
+    cursor.i += 2;
     const command = new Command();
-    {
-      const { res, data } = parseTagName(html);
-      command.tagName = data;
-      html = res;
-    }
-    {
-      const { res, data } = Attributes.parse(html);
-      command.attributes = data;
-      html = res;
-    }
-    assert(html[0] === '>', `expect close command tag ${s('>')}`);
-    html = html.substr(1);
-    return { res: html, data: command };
+    command.tagName = parseTagName(cursor);
+    command.attributes = Attributes.parse(cursor);
+    assert(html[cursor.i] === '>', `expect close command tag ${s('>')}`);
+    cursor.i++;
+    return command;
   }
 }
 
@@ -1278,45 +1270,58 @@ export class Comment extends Command {
     return '';
   }
 
-  static parse (html: string): ParseResult<Comment> {
-    assert(html[0] === '<', `expect open comment tag ${s('<')}`);
-    assert(html[1] === '!', `expect open comment prefix ${s('!')}`);
-    assert(html[2] === '-', `expect open comment prefix ${s('-')}`);
-    assert(html[3] === '-', `expect open comment prefix ${s('-')}`);
-    const end = html.indexOf('-->', 4);
+  static parse (cursor: Cursor): Comment {
+    const html = cursor.html;
+    assert(html[cursor.i] === '<', `expect open comment tag ${s('<')}`);
+    assert(html[cursor.i + 1] === '!', `expect open comment prefix ${s('!')}`);
+    assert(html[cursor.i + 2] === '-', `expect open comment prefix ${s('-')}`);
+    assert(html[cursor.i + 3] === '-', `expect open comment prefix ${s('-')}`);
+    const start = cursor.i + 4;
+    const end = html.indexOf('-->', start);
     assert(end !== -1, `expect close comment suffix ${s('-->')}`);
     const comment = new Comment();
-    comment.content = html.slice(4, end);
-    return { res: html.slice(end + 3), data: comment };
+    comment.content = html.slice(start, end);
+    cursor.i = end + 3;
+    return comment;
   }
 }
 
-function parseStyleComment (html: string): ParseResult<string> {
-  assert(html[0] === '/', `expect start style comment prefix ${s('/')}`);
-  assert(html[1] === '*', `expect start style comment prefix ${s('*')}`);
-  const end = html.indexOf('*/', 2);
+function parseStyleComment (cursor: Cursor): string {
+  const html = cursor.html;
+  assert(html[cursor.i] === '/', `expect start style comment prefix ${s('/')}`);
+  assert(
+    html[cursor.i + 1] === '*',
+    `expect start style comment prefix ${s('*')}`,
+  );
+  const start = cursor.i + 2;
+  const end = html.indexOf('*/', start);
   assert(end !== -1, `expect start style comment suffix ${s('*/')}`);
-  return { res: html.slice(end + 2), data: html.slice(2, end) };
+  cursor.i = end + 2;
+  return html.slice(start, end);
 }
 
-function parseStyleBody (
-  html: string,
-  closeTagHTML: string,
-): ParseResult<string> {
+function parseStyleBody (cursor: Cursor, closeTagHTML: string): string {
+  const html = cursor.html;
   let acc = '';
-  const { res } = forChar(html, (c, i, html) => {
+  let segmentStart = cursor.i;
+  while (cursor.i < html.length) {
+    const i = cursor.i;
+    const c = html[i];
     if (c === '/' && html[i + 1] === '*') {
-      const { res, data } = parseStyleComment(html.substr(i));
-      acc += '/*' + data + '*/';
-      return { res };
+      cursor.i = i;
+      const data = parseStyleComment(cursor);
+      acc += html.slice(segmentStart, i) + '/*' + data + '*/';
+      segmentStart = cursor.i;
+      continue;
     }
     // TODO support edge case of different cases, e.g. <style></STYLE>
     if (html.startsWith(closeTagHTML, i)) {
-      return 'stop';
+      break;
     }
-    acc += c;
-  });
-  return { res, data: acc };
+    cursor.i++;
+  }
+  acc += html.slice(segmentStart, cursor.i);
+  return acc;
 }
 
 export abstract class DSLElement extends HTMLElement {
@@ -1375,26 +1380,34 @@ export abstract class DSLElement extends HTMLElement {
 
 export class Style extends DSLElement {
   get minifiedTextContent (): string {
+    const html = this.textContent;
+    const cursor: Cursor = { html, i: 0 };
     let acc = '';
-    forChar(this.textContent, (c, i, html) => {
+    while (cursor.i < html.length) {
+      const i = cursor.i;
+      const c = html[i];
       switch (c) {
         case '/': {
           if (html[i + 1] === '*') {
-            i += 2;
-            let end = html.indexOf('*/', i);
+            let end = html.indexOf('*/', i + 2);
             if (end === -1) {
               end = html.length;
             }
-            return { res: html.substr(end) };
+            cursor.i = end < html.length ? end : i + 1;
+            continue;
           }
           acc += c;
+          cursor.i++;
           break;
         }
         case '"':
         case "'": {
-          const { res, data } = parseString(html.substr(i), c);
-          acc += data;
-          return { res };
+          const start = cursor.i;
+          acc += parseString(cursor, c);
+          if (cursor.i === html.length) {
+            cursor.i = start + 1;
+          }
+          continue;
         }
         default: {
           if (
@@ -1404,39 +1417,37 @@ export class Style extends DSLElement {
           ) {
             acc += c;
           }
+          cursor.i++;
         }
       }
-    });
+    }
     return acc;
   }
 }
 
 function continueParseStyleFromHTMLElement (
-  html: string,
+  cursor: Cursor,
   node: HTMLElement,
-): ParseResult<Style> {
+): Style {
   const style = new Style();
   Object.assign(style, node);
   if (style.noBody) {
-    return { res: html, data: style };
+    return style;
   }
   const closeTagHTML = `</${node.tagName}>`;
-  {
-    const { res, data } = parseStyleBody(html, closeTagHTML);
-    style.textContent = data;
-    html = res;
-  }
-  {
-    const { res } = parseHTMLElementTail(html, style, closeTagHTML);
-    html = res;
-  }
-  return { res: html, data: style };
+  style.textContent = parseStyleBody(cursor, closeTagHTML);
+  parseHTMLElementTail(cursor, style, node.tagName);
+  return style;
 }
 
 export class Script extends DSLElement {
   get minifiedTextContent (): string {
+    const html = this.textContent;
+    const cursor: Cursor = { html, i: 0 };
     let acc = '';
-    forChar(this.textContent, (c, i, html) => {
+    while (cursor.i < html.length) {
+      const i = cursor.i;
+      const c = html[i];
       switch (c) {
         case '/': {
           const nextC = html[i + 1];
@@ -1445,28 +1456,37 @@ export class Script extends DSLElement {
             if (end === -1) {
               end = html.length;
             }
-            return { res: html.substr(end) };
+            cursor.i = end < html.length ? end : i + 1;
+            continue;
           }
           if (nextC === '*') {
             let end = html.indexOf('*/', i);
             if (end === -1) {
               end = html.length;
             }
-            return { res: html.substr(end) };
+            cursor.i = end < html.length ? end : i + 1;
+            continue;
           }
           acc += c;
+          cursor.i++;
           break;
         }
         case '"':
         case "'": {
-          const { res, data } = parseString(html.substr(i), c);
-          acc += data;
-          return { res };
+          const start = cursor.i;
+          acc += parseString(cursor, c);
+          if (cursor.i === html.length) {
+            cursor.i = start + 1;
+          }
+          continue;
         }
         case '`': {
-          const { res, data } = parseStringWithDashQuote(html.substr(i));
-          acc += data;
-          return { res };
+          const start = cursor.i;
+          acc += parseStringWithDashQuote(cursor);
+          if (cursor.i === html.length) {
+            cursor.i = start + 1;
+          }
+          continue;
         }
         default: {
           if (
@@ -1476,76 +1496,97 @@ export class Script extends DSLElement {
           ) {
             acc += c;
           }
+          cursor.i++;
         }
       }
-    });
+    }
     return acc;
   }
 }
 
-function parseStringWithDashQuote (html: string): ParseResult<string> {
+function parseStringWithDashQuote (cursor: Cursor): string {
+  const html = cursor.html;
   assert(
-    html[0] === '`',
+    html[cursor.i] === '`',
     new Error('expect string with dash quote starting quote'),
   );
   let acc = '';
-  const { res } = forChar(html.substr(1), (c, i, html) => {
+  let segmentStart = cursor.i + 1;
+  cursor.i = segmentStart;
+  while (cursor.i < html.length) {
+    const i = cursor.i;
+    const c = html[i];
     if (c === '$' && html[i + 1] === '{') {
-      const { res, data } = parseScriptBody(html.substr(i + 2), '}');
-      acc += '${' + data;
-      if (res[0] === '}') {
+      acc += html.slice(segmentStart, i) + '${';
+      cursor.i = i + 2;
+      const data = parseScriptBody(cursor, '}');
+      acc += data;
+      if (html[cursor.i] === '}') {
         acc += '}';
-        return { res: res.substr(1) };
+        cursor.i++;
       }
-      return { res };
+      segmentStart = cursor.i;
+      continue;
     }
     if (c === '`') {
-      return 'stop';
+      acc += html.slice(segmentStart, i);
+      cursor.i = i + 1;
+      return '`' + acc + '`';
     }
-    acc += c;
-  });
-  acc = '`' + acc + '`';
-  return { res: res.substr(1), data: acc };
+    cursor.i++;
+  }
+  acc += html.slice(segmentStart, cursor.i);
+  return '`' + acc + '`';
 }
 
-function parseScriptBody (
-  html: string,
-  closeTagHTML: string,
-): ParseResult<string> {
+function parseScriptBody (cursor: Cursor, closeTagHTML: string): string {
+  const html = cursor.html;
   let acc = '';
-  const { res } = forChar(html, (c, i, html) => {
+  let segmentStart = cursor.i;
+  while (cursor.i < html.length) {
+    const i = cursor.i;
+    const c = html[i];
     switch (c) {
       case '"':
       case "'": {
-        const { res, data } = parseString(html.substr(i), c);
-        acc += data;
-        return { res };
+        acc += html.slice(segmentStart, i) + parseString(cursor, c);
+        segmentStart = cursor.i;
+        break;
       }
       case '`': {
-        const { res, data } = parseStringWithDashQuote(html.substr(i));
-        acc += data;
-        return { res };
+        acc += html.slice(segmentStart, i) + parseStringWithDashQuote(cursor);
+        segmentStart = cursor.i;
+        break;
       }
       case '/': {
         if (html[i + 1] === '/') {
           // single line comment
-          html = html.substr(i + 2);
-          let end = html.indexOf('\n');
+          const lineStart = i + 2;
+          let end = html.indexOf('\n', lineStart);
           if (end === -1) {
             end = html.length;
           }
-          acc += '//' + html.substring(0, end);
-          return { res: html.substr(end) };
+          acc +=
+            html.slice(segmentStart, i) + '//' + html.slice(lineStart, end);
+          cursor.i = end;
+          segmentStart = cursor.i;
+          break;
         }
         if (html[i + 1] === '*') {
           // multiple line comment
-          html = html.substring(i + 2);
-          let end = html.indexOf('*/');
+          const commentStart = i + 2;
+          let end = html.indexOf('*/', commentStart);
           if (end === -1) {
             end = html.length;
           }
-          acc += '/*' + html.substring(0, end) + '*/';
-          return { res: html.substring(end + 2) };
+          acc +=
+            html.slice(segmentStart, i) +
+            '/*' +
+            html.slice(commentStart, end) +
+            '*/';
+          cursor.i = end === html.length ? end : end + 2;
+          segmentStart = cursor.i;
+          break;
         }
         // detect regex
         {
@@ -1562,15 +1603,17 @@ function parseScriptBody (
           }
           if (nextSlash !== -1 && nextSlash < html.length) {
             const end = nextSlash + 1;
-            const regexp = html.substring(i, end);
+            const regexp = html.slice(i, end);
             try {
               // tslint:disable:no-eval
               // TODO parse regex instead of using eval
               const x = eval(regexp);
               // tslint:enable:no-eval
               if (x instanceof RegExp) {
-                acc += regexp;
-                return { res: html.substr(end) };
+                acc += html.slice(segmentStart, i) + regexp;
+                cursor.i = end;
+                segmentStart = cursor.i;
+                break;
               }
               // not regex
             } catch (e) {
@@ -1579,57 +1622,51 @@ function parseScriptBody (
           }
         }
         // not comment nor regex
-        acc += c;
+        cursor.i++;
         break;
       }
       default:
         if (html.startsWith(closeTagHTML, i)) {
-          return 'stop';
+          acc += html.slice(segmentStart, i);
+          cursor.i = i;
+          return acc;
         }
-        acc += c;
+        cursor.i++;
     }
-  });
-  return { res, data: acc };
+  }
+  acc += html.slice(segmentStart, cursor.i);
+  return acc;
 }
 
-function parseJSONScriptBody (
-  html: string,
-  closeTagHTML: string,
-): ParseResult<string> {
+function parseJSONScriptBody (cursor: Cursor, closeTagHTML: string): string {
   // TODO escape string
-  let end = html.indexOf(closeTagHTML);
+  const html = cursor.html;
+  const start = cursor.i;
+  let end = html.indexOf(closeTagHTML, start);
   if (end === -1) {
     end = html.length;
   }
-  const acc = html.substr(0, end);
-  const res = html.substr(end);
-  return { res, data: acc };
+  cursor.i = end;
+  return html.slice(start, end);
 }
 
 function continueParseScriptFromHTMLElement (
-  html: string,
+  cursor: Cursor,
   node: HTMLElement,
-): ParseResult<Script> {
+): Script {
   const script = new Script();
   Object.assign(script, node);
   if (script.noBody) {
-    return { res: html, data: script };
+    return script;
   }
   const closeTagHTML = `</${node.tagName}>`;
   if (script.attributes?.getValue('type') === 'application/json') {
-    const { res, data } = parseJSONScriptBody(html, closeTagHTML);
-    script.textContent = data;
-    html = res;
+    script.textContent = parseJSONScriptBody(cursor, closeTagHTML);
   } else {
-    const { res, data } = parseScriptBody(html, closeTagHTML);
-    script.textContent = data;
-    html = res;
+    script.textContent = parseScriptBody(cursor, closeTagHTML);
   }
-  {
-    const { res } = parseHTMLElementTail(html, script, closeTagHTML);
-    html = res;
-  }
-  return { res: html, data: script };
+  parseHTMLElementTail(cursor, script, node.tagName);
+  return script;
 }
 
 export class Document extends Node {
@@ -1653,58 +1690,75 @@ export class Document extends Node {
     return this.childNodes.map((node) => node.textContent).join('');
   }
 
-  static parse (html: string): ParseResult<Node> {
-    if (html[0] === '<') {
-      if (html[1] === '!') {
-        if (html[2] === '-' && html[3] === '-') {
-          return parse(Comment, html);
+  static parse (cursor: Cursor): Node {
+    const html = cursor.html;
+    if (html[cursor.i] === '<') {
+      if (html[cursor.i + 1] === '!') {
+        if (html[cursor.i + 2] === '-' && html[cursor.i + 3] === '-') {
+          return parse(Comment, cursor);
         }
         // not '<!--'
-        return parse(Command, html);
+        return parse(Command, cursor);
       }
       // not '<!'
-      return parse(HTMLElement, html);
+      return parse(HTMLElement, cursor);
     }
     // not '<'
-    return parse(Text, html);
+    return parse(Text, cursor);
   }
 }
 
 let parseLevel = 0;
 
-function parse<T extends Node> (
+function parse<T extends Node> (context: NodeConstructor<T>, cursor: Cursor): T {
+  if (config.dev || config.debugStream) {
+    return parseWithLogging(context, cursor);
+  }
+  return context.parse(cursor);
+}
+
+function parseWithLogging<T extends Node> (
   context: NodeConstructor<T>,
-  html: string,
-): ParseResult<T> {
+  cursor: Cursor,
+): T {
   if (config.dev) {
     const prefix = ' '.repeat(parseLevel * 2);
     console.log(prefix + 'enter context:', context.name);
   }
   if (config.debugStream) {
-    console.log('|>>>:html(first-10)|', html.substr(0, 10), '|html:<<<|');
+    console.log(
+      '|>>>:html(first-10)|',
+      cursor.html.slice(cursor.i, cursor.i + 10),
+      '|html:<<<|',
+    );
     /*
     console.log({
-      len: html.length,
-      s: s(html),
-      0: html.charCodeAt(0),
-      1: html.charCodeAt(1),
+      len: cursor.html.length,
+      s: s(cursor.html),
+      i: cursor.i,
+      0: cursor.html.charCodeAt(cursor.i),
+      1: cursor.html.charCodeAt(cursor.i + 1),
     });
     */
   }
   parseLevel++;
-  const res = context.parse(html);
+  const data = context.parse(cursor);
   parseLevel--;
   if (config.dev) {
     const prefix = ' '.repeat(parseLevel * 2);
     console.log(prefix + 'leave context:', context.name);
   }
   if (config.debugStream) {
-    console.log('|>>>:res(first-10)|', res.res.substr(0, 10), '|res:<<<|');
+    console.log(
+      '|>>>:res(first-10)|',
+      cursor.html.slice(cursor.i, cursor.i + 10),
+      '|res:<<<|',
+    );
     console.log('|>>>:data|');
-    logNode(res.data);
+    logNode(data);
     console.log('|data:<<<|');
   }
-  return res;
+  return data;
 }
 
 export function parseHtmlDocument (html: string, skipTrim = false): Document {
@@ -1713,10 +1767,11 @@ export function parseHtmlDocument (html: string, skipTrim = false): Document {
     html = html.trimLeft();
   }
   const root = new Document();
-  for (; html.length > 0;) {
-    const { res, data } = parse(html[0] === '<' ? Document : Text, html);
-    root.childNodes.push(data);
-    html = res;
+  const cursor: Cursor = { html, i: 0 };
+  for (; cursor.i < cursor.html.length;) {
+    root.childNodes.push(
+      parse(cursor.html[cursor.i] === '<' ? Document : Text, cursor),
+    );
   }
   return root;
 }
