@@ -186,6 +186,7 @@ function parseTagName (html: string): ParseResult<string> {
   const { res } = forChar(html, (c) => {
     switch (c) {
       case '>':
+      case '/':
       case ' ':
       case '\t':
       case '\r':
@@ -461,6 +462,23 @@ function parseAttrWhitespace (html: string): ParseResult<string> {
   }
 }
 
+function parseAttrValueUnquoted (html: string): ParseResult<string> {
+  let value = '';
+  const { res } = forChar(html, (c) => {
+    switch (c) {
+      case '>':
+      case ' ':
+      case '\t':
+      case '\r':
+      case '\n':
+        return 'stop';
+      default:
+        value += c;
+    }
+  });
+  return { res, data: value };
+}
+
 function parseAttrValue (
   html: string,
 ): ParseResult<{ value: string; deliminator: string }> {
@@ -490,7 +508,7 @@ function parseAttrValue (
       return { res, data: { value: acc, deliminator: '' } };
     }
     default: {
-      const { res, data } = parseTagName(html);
+      const { res, data } = parseAttrValueUnquoted(html);
       return { res, data: { value: data, deliminator: '' } };
     }
   }
