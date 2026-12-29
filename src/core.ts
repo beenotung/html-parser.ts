@@ -1751,19 +1751,9 @@ export function parseHtmlDocument (html: string, skipTrim = false): Document {
   }
   const root = new Document();
   for (; html.length > 0;) {
-    const c = html[0];
-    const p = (context: NodeConstructor<any>) => {
-      const { res, data } = parse(context, html);
-      root.childNodes.push(data);
-      html = res;
-    };
-    switch (c) {
-      case '<':
-        p(Document);
-        break;
-      default:
-        p(Text);
-    }
+    const { res, data } = parse(html[0] === '<' ? Document : Text, html);
+    root.childNodes.push(data);
+    html = res;
   }
   return root;
 }
