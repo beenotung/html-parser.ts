@@ -268,11 +268,22 @@ function parseHTMLString (cursor: Cursor, deliminator: string): string {
     head === deliminator,
     `expect string quote ${s(deliminator)}, got ${s(head)}`,
   );
-  const close = html.indexOf(deliminator, start + 1);
+  let close = html.indexOf(deliminator, start + 1);
+  // a '><' markup boundary suggests the closing quote is missing
+  if (close !== -1 && html.slice(start + 1, close).includes('><')) {
+    close = -1;
+  }
   if (close === -1) {
-    throw new Error(
-      'missing terminating string deliminator ' + JSON.stringify(deliminator),
-    );
+    let stop = html.length;
+    for (let i = start + 1; i < html.length; i++) {
+      const c = html[i];
+      if (c === '>' || c === '<') {
+        stop = i;
+        break;
+      }
+    }
+    cursor.i = stop;
+    return decodeHTMLEntities(html.slice(start + 1, stop));
   }
   cursor.i = close + 1;
   return decodeHTMLEntities(html.slice(start + 1, close));
@@ -520,6 +531,7 @@ export class Attributes extends Node {
           continue;
         case '/':
         case '>':
+        case '<':
           return attributes;
         default: {
           let attr: Attr;
@@ -698,8 +710,10 @@ function parseHTMLElementHead (cursor: Cursor): HTMLElement {
     cursor.i += 2;
     return node;
   }
-  // html starts with '>'
-  cursor.i++;
+  // html starts with '>', unless an unterminated attribute stopped at '<' or EOF
+  if (html[cursor.i] === '>') {
+    cursor.i++;
+  }
   return node;
 }
 

@@ -91,6 +91,82 @@ describe('decode named html entities in attribute', () => {
   })
 })
 
+describe('recover unterminated quoted attribute value', () => {
+  it('stop before tag close and keep following element', () => {
+    let doc = parseHtmlDocument(`<div class="foo><p>hi</p>`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.tagName, `div`)
+    assert.equal(div.attributes?.getValue('class'), `foo`)
+    let p = div.childNodes?.[0] as HTMLElement
+    assert.equal(p.tagName, `p`)
+    assert.equal(p.textContent, `hi`)
+    assert.equal(div.outerHTML, `<div class="foo"><p>hi</p>`)
+  })
+  it('stop before tag close at end of input', () => {
+    let doc = parseHtmlDocument(`<div class="foo>`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('class'), `foo`)
+    assert.equal(div.outerHTML, `<div class="foo">`)
+  })
+  it('keep greater-than sign when the quote is closed', () => {
+    let html = `<div title="a > b">x</div>`
+    let doc = parseHtmlDocument(html)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('title'), `a > b`)
+    assert.equal(div.textContent, `x`)
+  })
+  it('treat markup boundary inside quote as unterminated quote', () => {
+    let doc = parseHtmlDocument(`<div class="foo><p id="x">hi`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('class'), `foo`)
+    let p = div.childNodes?.[0] as HTMLElement
+    assert.equal(p.tagName, `p`)
+    assert.equal(p.attributes?.getValue('id'), `x`)
+    assert.equal(p.textContent, `hi`)
+  })
+  it('keep less-than sign in closed double-quoted attribute', () => {
+    let doc = parseHtmlDocument(`<div title="a < b">x</div>`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('title'), `a < b`)
+    assert.equal(div.textContent, `x`)
+  })
+  it('keep adjacent less-than sign in closed double-quoted attribute', () => {
+    let doc = parseHtmlDocument(`<div title="a<b">x</div>`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('title'), `a<b`)
+    assert.equal(div.textContent, `x`)
+  })
+  it('stop before inner tag open', () => {
+    let doc = parseHtmlDocument(`<div class="foo<p>hi`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('class'), `foo`)
+    let p = div.childNodes?.[0] as HTMLElement
+    assert.equal(p.tagName, `p`)
+    assert.equal(p.textContent, `hi`)
+  })
+  it('stop at end of input without tag close', () => {
+    let doc = parseHtmlDocument(`<div title="a`)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.tagName, `div`)
+    assert.equal(div.attributes?.getValue('title'), `a`)
+  })
+  it('recover single-quoted attribute value', () => {
+    let doc = parseHtmlDocument(`<a href='x>`)
+    let a = doc.childNodes[0] as HTMLElement
+    assert.equal(a.tagName, `a`)
+    assert.equal(a.attributes?.getValue('href'), `x`)
+    assert.equal(a.outerHTML, `<a href='x'>`)
+  })
+  it('keep closed attribute before whitespace', () => {
+    let html = `<div class="foo" >x</div>`
+    let doc = parseHtmlDocument(html)
+    let div = doc.childNodes[0] as HTMLElement
+    assert.equal(div.attributes?.getValue('class'), `foo`)
+    assert.equal(div.textContent, `x`)
+    assert.equal(div.outerHTML, html)
+  })
+})
+
 test('add attribute', () => {
   let input = /* html */ `<a data-href="link" href="/profile.html">text</a>`
   let href = '/profile.html?id=1'
