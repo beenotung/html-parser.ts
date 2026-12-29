@@ -641,6 +641,8 @@ export class Attributes extends Node {
               const data = parseString(cursor, c);
               attr = {
                 name: data,
+                value: undefined,
+                deliminator: undefined,
               };
               // check extra string quote
               if (html[cursor.i] === c) {
@@ -653,6 +655,8 @@ export class Attributes extends Node {
             default: {
               attr = {
                 name: parseAttrName(cursor),
+                value: undefined,
+                deliminator: undefined,
               };
             }
           }
