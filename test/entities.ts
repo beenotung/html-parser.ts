@@ -28,4 +28,20 @@ describe('decode html entities in text content', () => {
     let doc = parseHtmlDocument(`&#x110000;&#xD800;&#0;`)
     assert.equal(doc.textContent, `\uFFFD\uFFFD\uFFFD`)
   })
+  it('decode numeric entity without trailing semicolon', () => {
+    let doc = parseHtmlDocument(`&#39 &#65 &#x41 &#65C`)
+    assert.equal(doc.textContent, `' A A AC`)
+  })
+  it('stop numeric entity at first non-digit and consume optional semicolon', () => {
+    let doc = parseHtmlDocument(`&#12g; &#65C`)
+    assert.equal(doc.textContent, `\fg; AC`)
+  })
+  it('replace invalid numeric code point without semicolon', () => {
+    let doc = parseHtmlDocument(`&#0 &#x110000 &#xD800`)
+    assert.equal(doc.textContent, `\uFFFD \uFFFD \uFFFD`)
+  })
+  it('keep numeric entity without digits as literal', () => {
+    let doc = parseHtmlDocument(`&#; &#x;`)
+    assert.equal(doc.textContent, `&#; &#x;`)
+  })
 })

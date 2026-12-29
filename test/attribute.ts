@@ -60,11 +60,16 @@ describe('parse numeric html entities in attribute', () => {
   it('parse uppercase X hex entity', () => {
     assert.equal(parseTitle(`&#X27;`), `'`)
   })
-  it('keep invalid numeric entity as literal', () => {
-    assert.equal(parseTitle(`&#39`), `&#39`)
+  it('parse numeric entity without trailing semicolon', () => {
+    assert.equal(parseTitle(`&#39`), `'`)
+    assert.equal(parseTitle(`&#65`), `A`)
+    assert.equal(parseTitle(`&#x41`), `A`)
+    assert.equal(parseTitle(`&#65C`), `AC`)
+  })
+  it('parse invalid numeric entity', () => {
     assert.equal(parseTitle(`&#;`), `&#;`)
     assert.equal(parseTitle(`&#x;`), `&#x;`)
-    assert.equal(parseTitle(`&#12g;`), `&#12g;`)
+    assert.equal(parseTitle(`&#12g;`), `\fg;`)
   })
 })
 

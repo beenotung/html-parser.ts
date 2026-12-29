@@ -2149,89 +2149,59 @@ function isValidCodePoint (codePoint: number): boolean {
 }
 
 /**
- * parse decimal numeric entity like &#39; starting at html[start]
+ * parse decimal numeric entity like &#39; or &#39 starting at html[start]
  * */
 function parseDecimalEntity (
   html: string,
   start: number,
 ): { char: string; end: number } | undefined {
-  for (let i = start; i < html.length; i++) {
-    const c = html[i];
-    switch (c) {
-      case ';': {
-        if (i === start) {
-          return;
-        }
-        const code = parseInt(html.slice(start, i), 10);
-        const char = isValidCodePoint(code)
-          ? String.fromCodePoint(code)
-          : '\uFFFD';
-        return { char, end: i + 1 };
-      }
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-        continue;
-      default:
-        return;
+  let end = start;
+  while (end < html.length) {
+    const code = html.charCodeAt(end);
+    if (code < 48 || code > 57) {
+      break;
     }
+    end++;
   }
+  if (end === start) {
+    return;
+  }
+  const code = parseInt(html.slice(start, end), 10);
+  const char = isValidCodePoint(code) ? String.fromCodePoint(code) : '\uFFFD';
+  if (html[end] === ';') {
+    end++;
+  }
+  return { char, end };
+}
+
+function isHexDigit (code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 70) ||
+    (code >= 97 && code <= 102)
+  );
 }
 
 /**
- * parse hex numeric entity like &#x27; starting at html[start]
+ * parse hex numeric entity like &#x27; or &#x27 starting at html[start]
  * */
 function parseHexEntity (
   html: string,
   start: number,
 ): { char: string; end: number } | undefined {
-  for (let i = start; i < html.length; i++) {
-    const c = html[i];
-    switch (c) {
-      case ';': {
-        if (i === start) {
-          return;
-        }
-        const code = parseInt(html.slice(start, i), 16);
-        const char = isValidCodePoint(code)
-          ? String.fromCodePoint(code)
-          : '\uFFFD';
-        return { char, end: i + 1 };
-      }
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-      case 'a':
-      case 'b':
-      case 'c':
-      case 'd':
-      case 'e':
-      case 'f':
-      case 'A':
-      case 'B':
-      case 'C':
-      case 'D':
-      case 'E':
-      case 'F':
-        continue;
-      default:
-        return;
-    }
+  let end = start;
+  while (end < html.length && isHexDigit(html.charCodeAt(end))) {
+    end++;
   }
+  if (end === start) {
+    return;
+  }
+  const code = parseInt(html.slice(start, end), 16);
+  const char = isValidCodePoint(code) ? String.fromCodePoint(code) : '\uFFFD';
+  if (html[end] === ';') {
+    end++;
+  }
+  return { char, end };
 }
 
 export function decodeHTMLEntities (text: string): string {
