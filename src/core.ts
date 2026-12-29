@@ -21,7 +21,7 @@ export abstract class Node {
 
   forEachChildNode (f: (node: Node, idx: number, childNodes: Node[]) => void) {
     if (this.childNodes) {
-      this.childNodes.forEach((node, i, nodes) => f(node, i, nodes));
+      this.childNodes.forEach(f);
     }
   }
 
@@ -1040,7 +1040,7 @@ export class HTMLElement extends Node {
   hasElementByTagName (tagName: string): boolean {
     const f = (node: Node) =>
       (node !== this && isTagName(node, tagName)) ||
-      (node.childNodes && node.childNodes.some((node) => f(node)));
+      (node.childNodes ? node.childNodes.some(f) : false);
     return f(this);
   }
 
@@ -1050,7 +1050,7 @@ export class HTMLElement extends Node {
   hasElementByAnyTagName (tagNames: string[]): boolean {
     const f = (node: Node) =>
       (node !== this && isAnyTagName(node, tagNames)) ||
-      (node.childNodes && node.childNodes.some((node) => f(node)));
+      (node.childNodes ? node.childNodes.some(f) : false);
     return f(this);
   }
 
@@ -1207,7 +1207,7 @@ export function getElementsByTagName (
 export function hasElementByTagName (node: Node, tagName: string): boolean {
   const f = (node: Node) =>
     isTagName(node, tagName) ||
-    (node.childNodes && node.childNodes.some((node) => f(node)));
+    (node.childNodes ? node.childNodes.some(f) : false);
   return f(node);
 }
 
@@ -1220,7 +1220,7 @@ export function hasElementByAnyTagName (
 ): boolean {
   const f = (node: Node) =>
     isAnyTagName(node, tagNames) ||
-    (node.childNodes && node.childNodes.some((node) => f(node)));
+    (node.childNodes ? node.childNodes.some(f) : false);
   return f(node);
 }
 
