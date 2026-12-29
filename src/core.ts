@@ -1689,8 +1689,8 @@ function parse<T extends Node> (
   context: NodeConstructor<T>,
   html: string,
 ): ParseResult<T> {
-  const prefix = ' '.repeat(parseLevel * 2);
   if (config.dev) {
+    const prefix = ' '.repeat(parseLevel * 2);
     console.log(prefix + 'enter context:', context.name);
   }
   if (config.debugStream) {
@@ -1708,6 +1708,7 @@ function parse<T extends Node> (
   const res = context.parse(html);
   parseLevel--;
   if (config.dev) {
+    const prefix = ' '.repeat(parseLevel * 2);
     console.log(prefix + 'leave context:', context.name);
   }
   if (config.debugStream) {
