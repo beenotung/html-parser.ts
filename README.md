@@ -13,23 +13,23 @@ And I found some simple libraries that were too low level, requiring user to han
 
 ## Benchmark
 
-Median parse time (ms, IQR = Q3 − Q1) and memory on 4 real pages; 31 fresh-process runs per cell (3 warm-up processes discarded, shuffled), Node v24.22.1, Linux x86_64. Measured on commit `4117305`.
+Median parse time (ms, IQR = Q3 − Q1) and memory on 4 real pages; 11 fresh-process runs per cell (1 warm-up run discarded), Node v24.22.1, Linux x86_64. Measured on commit `6a4516e` (2.0.1).
 
 | Page (size) | html-parser.ts | htmlparser2 12 | linkedom 0.18 | parse5 8.1 |
 |---|---:|---:|---:|---:|
-| MDN (183 KB) | **7.039 ms (0.873)** | 11.009 ms (1.179) | 15.857 ms (1.804) | 20.153 ms (2.174) |
-| BBC (364 KB) | **7.726 ms (1.278)** | 9.479 ms (3.420) | 13.180 ms (0.482) | 21.834 ms (1.430) |
-| Verge (986 KB) | **11.576 ms (0.843)** | 19.296 ms (1.030) | 29.903 ms (2.155) | 38.888 ms (1.528) |
-| Wikipedia (793 KB) | **19.321 ms (1.762)** | 27.527 ms (1.614) | 51.670 ms (2.364) | 43.218 ms (2.638) |
+| MDN (183 KB) | **2.790 ms (0.193)** | 7.577 ms (3.142) | 11.058 ms (4.883) | 15.782 ms (4.017) |
+| BBC (364 KB) | **2.815 ms (0.454)** | 7.318 ms (3.942) | 11.200 ms (1.228) | 12.696 ms (7.761) |
+| Verge (986 KB) | **4.957 ms (0.409)** | 18.477 ms (7.681) | 22.655 ms (4.085) | 36.441 ms (1.874) |
+| Wikipedia (793 KB) | **9.256 ms (2.503)** | 23.589 ms (5.022) | 36.252 ms (1.258) | 35.856 ms (7.950) |
 
 Memory cells: RSS delta after GC / maxRSS.
 
 | Page | html-parser.ts | htmlparser2 12 | linkedom 0.18 | parse5 8.1 |
 |---|---:|---:|---:|---:|
-| MDN | +10.8 / 64.5 MB | **+2.9 / 66.9 MB** | +4.8 / 82.6 MB | +15.9 / 73.2 MB |
-| BBC | +11.9 / 66.6 MB | **+2.1 / 66.9 MB** | +3.0 / 81.8 MB | +14.0 / 71.1 MB |
-| Verge | +16.8 / 73.3 MB | **+6.0 / 71.9 MB** | +9.7 / 89.9 MB | +20.8 / 79.1 MB |
-| Wikipedia | +22.9 / 78.7 MB | **+9.9 / 75.6 MB** | +22.9 / 103.3 MB | +27.0 / 84.8 MB |
+| MDN | +9.5 / 66.4 MB | **+3.6 / 68.2 MB** | +4.3 / 86.8 MB | +17.6 / 78.5 MB |
+| BBC | +9.9 / 69.1 MB | +2.8 / 69.8 MB | **+2.7 / 88.4 MB** | +13.5 / 78.3 MB |
+| Verge | +14.2 / 78.0 MB | **+6.4 / 77.1 MB** | +9.2 / 103.3 MB | +21.9 / 93.3 MB |
+| Wikipedia | +19.6 / 91.4 MB | **+9.7 / 84.3 MB** | +22.9 / 134.8 MB | +26.0 / 103.0 MB |
 
 - html-parser.ts runs fastest in the benchmark, but uses more memory than htmlparser2 (compare RSS delta; maxRSS is close).
 - `<noscript>` handling differs from parse5: its content is parsed as elements here, while parse5 treats it as raw text.
