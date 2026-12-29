@@ -121,7 +121,8 @@ Parse and encode html document / fragment:
 - [x] command
 - [x] short-closed elements
 - [x] comment
-- [ ] auto fix not properly closed elements*, e.g. li, td
+- [x] implicitly close optional end tags*, e.g. li, td
+- [ ] auto fix not properly closed elements*
 - [x] style
 - [x] script
   - [x] regex
@@ -130,17 +131,50 @@ Parse and encode html document / fragment:
 
 Auto recover from extra string quote in attr*: e.g. `<li class=" my-class"">`
 
-### Auto fix not properly closed element
+### Auto close elements
+
+#### Optional end tags
+`li`, `dt`, `dd`, `td`, `th`, `tr` and `option` are implicitly closed when the next start tag begins a sibling.
+
+For example, this input:
+
+```html
+<ul>
+  <li>one
+  <li>two
+</ul>
+```
+
+is parsed as two sibling `li` elements, the same as:
+
+```html
+<ul>
+  <li>one</li>
+  <li>two</li>
+</ul>
+```
+
+#### Unexpected closing tag
 ```
 when unexpected closing tag is saw
 
-  if the tag name is in the parent
-    auto close until the matching parent
-    auto create new opening tag to wrap following element
+  if the tag name is in an ancestor (i.e. the parent or any outer element)
+    auto close until the matching ancestor
 
-  if the tag name is not in the parent
-    ignore the unexpected closing tag
+  otherwise
+    keep the unexpected closing tag as an empty extraClosing node
+    (kept in outerHTML by default, omitted when config.autoRepair = true)
 ```
+
+For example, `<p>text<b>bold</p>more` closes the open `b` until the ancestor `p` matches:
+
+- with `config.autoRepair = true`: `<p>text<b>bold</b></p>more`
+- with `config.autoRepair = false` (default): `<p>text<b>bold</p>more` (kept as-is, `b` is marked not closed)
+
+Another example, `<p>a</b>b` has no open `b` to close, so `</b>` becomes an empty `extraClosing` node:
+
+- with `config.autoRepair = true`: `<p>a</p>b`
+- with `config.autoRepair = false` (default): `<p>a</b>b` (kept as-is)
 
 ## Future work
 To implement more query selector if needed.
