@@ -122,7 +122,7 @@ Parse and encode html document / fragment:
 - [x] short-closed elements
 - [x] comment
 - [x] implicitly close optional end tags*, e.g. li, td
-- [ ] auto fix not properly closed elements*
+- [x] auto fix not properly closed elements*
 - [x] style
 - [x] script
   - [x] regex
