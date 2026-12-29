@@ -68,6 +68,29 @@ describe('parse numeric html entities in attribute', () => {
   })
 })
 
+describe('decode named html entities in attribute', () => {
+  function parseTitle (input: string): string | undefined {
+    let doc = parseHtmlDocument(/* html */ `<div title="${input}"></div>`)
+    let div = doc.childNodes[0] as HTMLElement
+    return div.attributes?.getValue('title')
+  }
+
+  it('decode named entities', () => {
+    assert.equal(parseTitle(`&amp; &lt; &gt; &quot; &apos;`), `& < > " '`)
+    assert.equal(parseTitle(`&nbsp;`), `\u00a0`)
+    assert.equal(parseTitle(`&colon;`), `:`)
+    assert.equal(parseTitle(`&NewLine;`), `\n`)
+  })
+  it('decode entities in a single pass', () => {
+    assert.equal(parseTitle(`&amp;lt;`), `&lt;`)
+  })
+  it('keep unknown and unterminated named entities as literal', () => {
+    assert.equal(parseTitle(`&nonsense;`), `&nonsense;`)
+    assert.equal(parseTitle(`&amp`), `&amp`)
+    assert.equal(parseTitle(`&nonsense;&amp;`), `&nonsense;&`)
+  })
+})
+
 test('add attribute', () => {
   let input = /* html */ `<a data-href="link" href="/profile.html">text</a>`
   let href = '/profile.html?id=1'

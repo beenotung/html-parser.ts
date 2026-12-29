@@ -1,4 +1,5 @@
 import './attribute'
+import './entities'
 import './hang'
 import './implicit-close'
 import './comment'

@@ -1,3 +1,5 @@
+import { decodeHTMLEntities } from './entities';
+
 export let config = {
   dev: false,
   debug: false,
@@ -122,7 +124,7 @@ export class Text extends Node {
   }
 
   get textContent (): string {
-    return this.outerHTML;
+    return decodeHTMLEntities(this.outerHTML);
   }
 
   static parse (cursor: Cursor): Text {
@@ -258,86 +260,6 @@ const htmlEscapeChars: Array<{
   });
 });
 
-/**
- * parse decimal numeric entity like &#39; starting at html[start]
- * */
-function parseDecimalEntity (
-  html: string,
-  start: number,
-): { char: string; end: number } | undefined {
-  for (let i = start; i < html.length; i++) {
-    const c = html[i];
-    switch (c) {
-      case ';': {
-        if (i === start) {
-          return;
-        }
-        const code = parseInt(html.slice(start, i), 10);
-        return { char: String.fromCharCode(code), end: i + 1 };
-      }
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-        continue;
-      default:
-        return;
-    }
-  }
-}
-
-/**
- * parse hex numeric entity like &#x27; starting at html[start]
- * */
-function parseHexEntity (
-  html: string,
-  start: number,
-): { char: string; end: number } | undefined {
-  for (let i = start; i < html.length; i++) {
-    const c = html[i];
-    switch (c) {
-      case ';': {
-        if (i === start) {
-          return;
-        }
-        const code = parseInt(html.slice(start, i), 16);
-        return { char: String.fromCharCode(code), end: i + 1 };
-      }
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-      case '4':
-      case '5':
-      case '6':
-      case '7':
-      case '8':
-      case '9':
-      case 'a':
-      case 'b':
-      case 'c':
-      case 'd':
-      case 'e':
-      case 'f':
-      case 'A':
-      case 'B':
-      case 'C':
-      case 'D':
-      case 'E':
-      case 'F':
-        continue;
-      default:
-        return;
-    }
-  }
-}
-
 function parseHTMLString (cursor: Cursor, deliminator: string): string {
   const html = cursor.html;
   const start = cursor.i;
@@ -346,48 +268,14 @@ function parseHTMLString (cursor: Cursor, deliminator: string): string {
     head === deliminator,
     `expect string quote ${s(deliminator)}, got ${s(head)}`,
   );
-  let acc = '';
-  let segmentStart = start + 1;
-  char_loop: for (let i = start + 1; i < html.length; i++) {
-    const char = html[i];
-    if (char === '&') {
-      if (html.startsWith('&amp;', i)) {
-        acc += html.slice(segmentStart, i) + '&';
-        i += '&amp;'.length - 1;
-        segmentStart = i + 1;
-        continue char_loop;
-      }
-      if (html[i + 1] === '#') {
-        // numeric entity: &#39; or &#x27;
-        const isHex = html[i + 2] === 'x' || html[i + 2] === 'X';
-        const entity = isHex
-          ? parseHexEntity(html, i + 3)
-          : parseDecimalEntity(html, i + 2);
-        if (entity) {
-          acc += html.slice(segmentStart, i) + entity.char;
-          i = entity.end - 1;
-          segmentStart = i + 1;
-          continue char_loop;
-        }
-      }
-      for (const escapeChar of htmlEscapeChars) {
-        if (html.startsWith(escapeChar.alphanumeric, i)) {
-          acc += html.slice(segmentStart, i) + escapeChar.literal;
-          i += escapeChar.alphanumeric.length - 1;
-          segmentStart = i + 1;
-          continue char_loop;
-        }
-      }
-    }
-    if (char === deliminator) {
-      acc += html.slice(segmentStart, i);
-      cursor.i = i + 1;
-      return acc;
-    }
+  const close = html.indexOf(deliminator, start + 1);
+  if (close === -1) {
+    throw new Error(
+      'missing terminating string deliminator ' + JSON.stringify(deliminator),
+    );
   }
-  throw new Error(
-    'missing terminating string deliminator ' + JSON.stringify(deliminator),
-  );
+  cursor.i = close + 1;
+  return decodeHTMLEntities(html.slice(start + 1, close));
 }
 
 function escapeHTMLString (text: string, deliminator: string): string {
