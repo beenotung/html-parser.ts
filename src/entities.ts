@@ -2132,6 +2132,117 @@ htmlEntityTable.split(/\r?\n/).forEach((entry) => {
 // excluded from the line-separated table because its value is a newline
 htmlEntityMap.set('NewLine', '\n');
 
+// WHATWG legacy named character references, allowed without a trailing semicolon
+const legacyEntityNames = new Set(
+  `AElig
+AMP
+Aacute
+Acirc
+Agrave
+Aring
+Atilde
+Auml
+COPY
+Ccedil
+ETH
+Eacute
+Ecirc
+Egrave
+Euml
+GT
+Iacute
+Icirc
+Igrave
+Iuml
+LT
+Ntilde
+Oacute
+Ocirc
+Ograve
+Oslash
+Otilde
+Ouml
+QUOT
+REG
+THORN
+Uacute
+Ucirc
+Ugrave
+Uuml
+Yacute
+aacute
+acirc
+acute
+aelig
+agrave
+amp
+aring
+atilde
+auml
+brvbar
+ccedil
+cedil
+cent
+copy
+curren
+deg
+divide
+eacute
+ecirc
+egrave
+eth
+euml
+frac12
+frac14
+frac34
+gt
+iacute
+icirc
+iexcl
+igrave
+iquest
+iuml
+laquo
+lt
+macr
+micro
+middot
+nbsp
+not
+ntilde
+oacute
+ocirc
+ograve
+ordf
+ordm
+oslash
+otilde
+ouml
+para
+plusmn
+pound
+quot
+raquo
+reg
+sect
+shy
+sup1
+sup2
+sup3
+szlig
+thorn
+times
+uacute
+ucirc
+ugrave
+uml
+uuml
+yacute
+yen
+yuml`.split(/\r?\n/),
+);
+const maxLegacyEntityNameLength = 6;
+
 function isAsciiAlphanumeric (code: number): boolean {
   return (
     (code >= 48 && code <= 57) ||
@@ -2204,7 +2315,11 @@ function parseHexEntity (
   return { char, end };
 }
 
-export function decodeHTMLEntities (text: string): string {
+export function decodeHTMLEntities (
+  text: string,
+  options: { inAttribute?: boolean } = {},
+): string {
+  const inAttribute = options.inAttribute === true;
   const firstAmp = text.indexOf('&');
   if (firstAmp === -1) {
     return text;
@@ -2230,19 +2345,46 @@ export function decodeHTMLEntities (text: string): string {
         // named entity, the longest name has 31 characters
         const nameStart = i + 1;
         const limit = Math.min(text.length, nameStart + 32);
-        let end = nameStart;
-        while (end < limit && text[end] !== ';') {
-          if (!isAsciiAlphanumeric(text.charCodeAt(end))) {
-            end = -1;
-            break;
-          }
-          end++;
+        let runEnd = nameStart;
+        while (runEnd < limit && isAsciiAlphanumeric(text.charCodeAt(runEnd))) {
+          runEnd++;
         }
-        if (end !== -1 && end < text.length && text[end] === ';') {
-          const value = htmlEntityMap.get(text.slice(nameStart, end));
+        if (runEnd > nameStart) {
+          let value: string | undefined;
+          let entityEnd = -1;
+          if (text[runEnd] === ';') {
+            value = htmlEntityMap.get(text.slice(nameStart, runEnd));
+            if (value !== undefined) {
+              entityEnd = runEnd + 1;
+            }
+          }
+          if (value === undefined) {
+            const maxLength = Math.min(
+              runEnd - nameStart,
+              maxLegacyEntityNameLength,
+            );
+            for (let length = maxLength; length >= 1; length--) {
+              const name = text.slice(nameStart, nameStart + length);
+              if (!legacyEntityNames.has(name)) {
+                continue;
+              }
+              const nextCode = text.charCodeAt(nameStart + length);
+              if (
+                inAttribute &&
+                (nextCode === 61 || isAsciiAlphanumeric(nextCode))
+              ) {
+                break;
+              }
+              value = htmlEntityMap.get(name);
+              if (value !== undefined) {
+                entityEnd = nameStart + length;
+              }
+              break;
+            }
+          }
           if (value !== undefined) {
             parts.push(text.slice(segmentStart, i), value);
-            segmentStart = end + 1;
+            segmentStart = entityEnd;
             i = text.indexOf('&', segmentStart);
             continue;
           }

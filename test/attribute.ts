@@ -89,10 +89,20 @@ describe('decode named html entities in attribute', () => {
   it('decode entities in a single pass', () => {
     assert.equal(parseTitle(`&amp;lt;`), `&lt;`)
   })
-  it('keep unknown and unterminated named entities as literal', () => {
+  it('keep unknown named entities as literal', () => {
     assert.equal(parseTitle(`&nonsense;`), `&nonsense;`)
-    assert.equal(parseTitle(`&amp`), `&amp`)
     assert.equal(parseTitle(`&nonsense;&amp;`), `&nonsense;&`)
+  })
+  it('decode legacy named entities without trailing semicolon', () => {
+    assert.equal(parseTitle(`&amp`), `&`)
+    assert.equal(parseTitle(`&amp `), `& `)
+    assert.equal(parseTitle(`&copy 2020`), `© 2020`)
+    assert.equal(parseTitle(`&not`), `¬`)
+  })
+  it('keep legacy named entities literal before alphanumeric or equals', () => {
+    assert.equal(parseTitle(`&ampx`), `&ampx`)
+    assert.equal(parseTitle(`&amp=`), `&amp=`)
+    assert.equal(parseTitle(`&notit`), `&notit`)
   })
 })
 

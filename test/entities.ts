@@ -18,10 +18,16 @@ describe('decode html entities in text content', () => {
     assert.equal(p.textContent?.length, 2)
     assert.equal(p.outerHTML, html)
   })
-  it('keep unknown and malformed entities as literal', () => {
+  it('keep unknown entities as literal', () => {
     let html = `&nonsense; &amp &amp;lt; &unknown;&amp;`
     let doc = parseHtmlDocument(html)
-    assert.equal(doc.textContent, `&nonsense; &amp &lt; &unknown;&`)
+    assert.equal(doc.textContent, `&nonsense; & &lt; &unknown;&`)
+    assert.equal(doc.outerHTML, html)
+  })
+  it('decode legacy named entities without trailing semicolon', () => {
+    let html = `&ampx &amp= &amp &copy 2020 &notit &not &notin; &AMP &lt`
+    let doc = parseHtmlDocument(html)
+    assert.equal(doc.textContent, `&x &= & © 2020 ¬it ¬ ∉ & <`)
     assert.equal(doc.outerHTML, html)
   })
   it('replace invalid numeric code point with replacement character', () => {

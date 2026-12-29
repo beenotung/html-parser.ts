@@ -283,10 +283,14 @@ function parseHTMLString (cursor: Cursor, deliminator: string): string {
       }
     }
     cursor.i = stop;
-    return decodeHTMLEntities(html.slice(start + 1, stop));
+    return decodeHTMLEntities(html.slice(start + 1, stop), {
+      inAttribute: true,
+    });
   }
   cursor.i = close + 1;
-  return decodeHTMLEntities(html.slice(start + 1, close));
+  return decodeHTMLEntities(html.slice(start + 1, close), {
+    inAttribute: true,
+  });
 }
 
 function escapeHTMLString (text: string, deliminator: string): string {
