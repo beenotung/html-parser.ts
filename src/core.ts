@@ -1093,13 +1093,13 @@ export class HTMLElement extends Node {
       return { res: html, data: node };
     }
     node.childNodes = [];
+    const selfCloseTagHtml = `</${node.tagName}>`;
     for (; html.length > 0;) {
       const c = html[0];
       if (c === '<') {
         // meet open/close tag
         if (html.startsWith('</')) {
           // close node
-          const selfCloseTagHtml = `</${node.tagName}>`;
           const closeTagLength = matchCloseTag(html, selfCloseTagHtml);
           if (closeTagLength > 0) {
             // normal close
