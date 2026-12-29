@@ -628,8 +628,7 @@ export class Attributes extends Node {
         case '\t':
         case '\r':
         case '\n':
-          attributes.attrs.push(c);
-          cursor.i++;
+          attributes.attrs.push(parseAttrWhitespace(cursor));
           continue;
         case '/':
         case '>':
@@ -799,7 +798,9 @@ function parseHTMLElementHead (cursor: Cursor): HTMLElement {
     cursor.i++;
   }
   node.tagName = parseTagName(cursor);
-  node.attributes = Attributes.parse(cursor);
+  if (html[cursor.i] !== '>' && html[cursor.i] !== '/') {
+    node.attributes = Attributes.parse(cursor);
+  }
   if (html.startsWith('/>', cursor.i)) {
     node.noBody = true;
     cursor.i += 2;
@@ -1244,7 +1245,9 @@ export class Command extends HTMLElement {
     cursor.i += 2;
     const command = new Command();
     command.tagName = parseTagName(cursor);
-    command.attributes = Attributes.parse(cursor);
+    if (html[cursor.i] !== '>' && html[cursor.i] !== '/') {
+      command.attributes = Attributes.parse(cursor);
+    }
     assert(html[cursor.i] === '>', `expect close command tag ${s('>')}`);
     cursor.i++;
     return command;
