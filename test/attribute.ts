@@ -3,6 +3,15 @@ import { HTMLElement, parseHtmlDocument } from '../src'
 import { describe, it, test } from 'node:test'
 import * as assert from 'node:assert'
 
+test('distinguish empty attribute values from missing values', () => {
+  let doc = parseHtmlDocument(`<option value="" selected>Choose</option>`)
+  let option = doc.childNodes[0] as HTMLElement
+  let attrs = option.attributes!
+  assert.strictEqual(attrs.getValue('value'), '')
+  assert.strictEqual(attrs.getValue('selected'), undefined)
+  assert.strictEqual(attrs.getValue('title'), undefined)
+})
+
 test('escape attribute string', () => {
   let html = readFileSync('examples/escape-attribute-quote.html').toString()
   let doc = parseHtmlDocument(html)

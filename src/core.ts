@@ -497,16 +497,9 @@ export class Attributes extends Node {
 
   getValue (name: string): string | undefined {
     const attr = this.attrs.find(
-      (attr) => typeof attr === 'object' && attr.name === name,
-    ) as Attr;
-    if (!attr) {
-      return;
-    }
-    const value = attr.value;
-    if (!value) {
-      return;
-    }
-    return value;
+      (attr): attr is Attr => typeof attr === 'object' && attr.name === name,
+    );
+    return attr?.value;
   }
 
   setValue (name: string, value?: string, deliminator?: string) {
